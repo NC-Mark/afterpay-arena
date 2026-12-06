@@ -17,7 +17,7 @@ const STAGE = DATA.STAGE ?? null;                           // stage outline [[x
   document.body.classList.toggle('concert', CONCERT);
   document.getElementById(CONCERT ? 'swC' : 'swB').classList.add('on');
   document.getElementById('title').innerHTML = CONCERT ? 'Afterpay Arena <span>Seat View</span>' : 'Sydney Kings <span>Seat View</span>';
-  document.getElementById('subtitle').textContent = CONCERT ? 'Afterpay Arena, Sydney Olympic Park · concert, seated floor, end stage' : 'Afterpay Arena, Sydney Olympic Park · basketball layout';
+  document.getElementById('subtitle').textContent = CONCERT ? 'Concert · seated floor, end stage' : 'Sydney Kings basketball · NBL';
   document.title = `${CONCERT ? 'Concert' : 'Sydney Kings'} – Afterpay Arena Seat View`;
 }
 const FOCUS = CONCERT ? new THREE.Vector3((STAGE[0][0] + STAGE[2][0]) / 2, 3.5, (STAGE[0][1] + STAGE[2][1]) / 2) : new THREE.Vector3(0, 1.2, 0);
@@ -289,8 +289,13 @@ sweep([[LO.rEnd, LO.yTop], [CL_R0, LO.yTop]], std(0x2a2c38));                   
     const tex = ledTexture(text, bg, fg); scrollers.push([tex, speed]);
     sweep([[R, y0], [R, y1]], glow(0xffffff, 1.9, { map: tex }), { NU: 512, uRep: reps });
   };
-  ribbon('SYDNEY KINGS   ◆   GO KINGS   ◆', '#4b2482', '#f5b82e', CL_R0 - 0.04, CL.y0 - 1.1, CL.y0 - 0.2, 21, 0.012);    // club LED ribbon
-  ribbon('MAKE SOME NOISE   ◆   DE-FENCE   ◆', '#f5b82e', '#2a1450', UP_R0 - 0.06, UP.y0 - 1.0, UP.y0 - 0.15, 27, -0.01); // upper LED ribbon
+  if (CONCERT) {
+    ribbon('AFTERPAY ARENA   ◆   LIVE   ◆', '#3a0d24', '#ff7aa8', CL_R0 - 0.04, CL.y0 - 1.1, CL.y0 - 0.2, 21, 0.012);
+    ribbon('SYDNEY OLYMPIC PARK   ◆   LIVE MUSIC   ◆', '#ff7aa8', '#2a0a1c', UP_R0 - 0.06, UP.y0 - 1.0, UP.y0 - 0.15, 27, -0.01);
+  } else {
+    ribbon('SYDNEY KINGS   ◆   GO KINGS   ◆', '#4b2482', '#f5b82e', CL_R0 - 0.04, CL.y0 - 1.1, CL.y0 - 0.2, 21, 0.012);    // club LED ribbon
+    ribbon('MAKE SOME NOISE   ◆   DE-FENCE   ◆', '#f5b82e', '#2a1450', UP_R0 - 0.06, UP.y0 - 1.0, UP.y0 - 0.15, 27, -0.01); // upper LED ribbon
+  }
 }
 sweep([[CL.rEnd, CL.yTop], [UP_R0, CL.yTop], [UP_R0, UP.base]], std(0x23252f));                 // behind club
 {
@@ -560,13 +565,52 @@ const fill = (sel, items, value) => { sel.innerHTML = items.map(([v, l]) => `<op
 const tmpM = new THREE.Matrix4(), tmpC = new THREE.Color();
 const setScale = (i, on) => { crowdMesh.getMatrixAt(i, tmpM); const p = V(0, 0, 0), q = new THREE.Quaternion(), s = V(0, 0, 0); tmpM.decompose(p, q, s); tmpM.compose(p, q, on ? V(1, 1, 1) : V(0, 0, 0)); crowdMesh.setMatrixAt(i, tmpM); crowdMesh.instanceMatrix.needsUpdate = true; };
 
+const distLabel = s => CONCERT
+  ? `${Math.round(Math.hypot(s.x - FOCUS.x, s.z - FOCUS.z))} m from the stage`
+  : `${Math.round(Math.hypot(s.x, s.y + EYE, s.z))} m from centre court`;
 function setHud() {
-  if (selected < 0) { hud.textContent = 'Overview — pick a seat'; return; }
+  if (selected < 0) { hud.textContent = 'Pick a section on the map, or click any seat'; return; }
   const s = seats[selected], t = TIERS[s.t];
-  const label = `<b>${t.name}</b> · Section ${sectionNumber(t, s.k)} · Row ${rowsOf(s.t, s.k)[s.r]} · Seat ${s.n}`;
-  hud.innerHTML = CONCERT
-    ? `${label} — ${Math.round(Math.hypot(s.x - FOCUS.x, s.z - FOCUS.z))} m from the stage`
-    : `${label} — ${Math.round(Math.hypot(s.x, s.y + EYE, s.z))} m from centre court`;
+  hud.innerHTML = `<b>${t.name}</b> · Section ${sectionNumber(t, s.k)} · Row ${rowsOf(s.t, s.k)[s.r]} · Seat ${s.n}`;
+  // seat card
+  $('tkSec').textContent = sectionNumber(t, s.k); $('tkRow').textContent = rowsOf(s.t, s.k)[s.r]; $('tkSeat').textContent = s.n;
+  $('tkMeta').innerHTML = `<b>${t.name}</b> · ${distLabel(s)}${s.y > 0.5 ? ` · ${s.y.toFixed(0)} m up` : ''}`;
+  const b = blocks.get(`${s.t}|${s.k}|${s.r}`), nRows = rowsOf(s.t, s.k).length;
+  $('nPrev').disabled = selected <= b.start; $('nNext').disabled = selected >= b.start + b.count - 1;
+  $('nFwd').disabled = s.r <= 0; $('nBack').disabled = s.r >= nRows - 1;
+  // shareable link + keep the section when switching layouts (bowl sections exist in both)
+  const q = new URLSearchParams({ event: EVENT, level: t.id, sec: sectionNumber(t, s.k), row: rowsOf(s.t, s.k)[s.r], seat: s.n });
+  history.replaceState(null, '', `?${q}`);
+  for (const [id, ev] of [['swB', 'basketball'], ['swC', 'concert']]) $(id).href = t.flat ? `?event=${ev}` : `?event=${ev}&level=${t.id}&sec=${sectionNumber(t, s.k)}`;
+}
+/** Move along the row (d = ±1 seat) or between rows (dr = ±1, + is further back), keeping the nearest seat number. */
+function nudge(d, dr = 0) {
+  if (selected < 0) return;
+  const s = seats[selected], b = blocks.get(`${s.t}|${s.k}|${s.r}`), quick = mode !== 'orbit';
+  if (dr) { const r = s.r + dr; if (r < 0 || r >= rowsOf(s.t, s.k).length) return; select(seatAt(s.t, s.k, r, s.n), { quick }); return; }
+  const j = selected + d; if (j < b.start || j >= b.start + b.count) return;
+  select(j, { quick });
+}
+$('nPrev').onclick = () => nudge(-1); $('nNext').onclick = () => nudge(1);
+$('nFwd').onclick = () => nudge(0, -1); $('nBack').onclick = () => nudge(0, 1);
+addEventListener('keydown', e => {
+  if (e.target.closest?.('select, input, textarea')) return;
+  const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (k) { e.preventDefault(); nudge(...k); }
+  else if (e.key === 'Escape' && mode === 'seat') flyHome();
+});
+$('btnShare').onclick = async () => {
+  try { await navigator.clipboard.writeText(location.href); toast('Link copied — it opens this exact seat'); }
+  catch { toast('Copy the address bar to share this seat'); }
+};
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
+const ctrl = $('ctrl'); let ctrlMode = '';
+function setCtrl() {
+  if (mode === ctrlMode) return; ctrlMode = mode;
+  ctrl.style.display = mode === 'fly' ? 'none' : '';
+  ctrl.innerHTML = mode === 'seat'
+    ? 'Drag to look around · Scroll to zoom · <kbd>←</kbd><kbd>→</kbd> seats · <kbd>↑</kbd><kbd>↓</kbd> rows · <kbd>Esc</kbd> overview'
+    : 'Drag to orbit · Scroll to zoom · Click any seat to sit there';
 }
 function select(i, { quick = false, go = true } = {}) {
   if (selected >= 0) { seatMesh.setColorAt(selected, tmpC.setHex(TIERS[seats[selected].t].seat)); setScale(selected, occupied[selected]); }
@@ -651,17 +695,26 @@ const mapCentre = new Map();      // "t|k" -> [x, y] in map coordinates, for the
   map.addEventListener('click', e => {
     const el = e.target.closest('.sec'); if (!el) return;
     select(seatAt(+el.dataset.t, +el.dataset.k));
+    // on phones the seat chart is below the map: bring it into view
+    if (matchMedia('(max-width: 760px)').matches) $('seatBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  const tip = $('mapTip');
+  map.addEventListener('pointerover', e => {
+    const el = e.target.closest('.sec'); if (!el) return;
+    const t = TIERS[+el.dataset.t], sec = t.secs[+el.dataset.k], n = rowsOf(+el.dataset.t, +el.dataset.k).length;
+    tip.textContent = `${t.name.replace(/ \(.*\)/, '')} ${sec.num} · ${n} rows`;
+  });
+  map.addEventListener('pointerleave', () => { tip.textContent = ''; });
   $('legend').innerHTML = TIERS.map(t => { const n = t.secs.map(s => s.num); return `<span><i style="background:${t.color}"></i>${t.name}${t.id === 'courtside' ? '' : t.flat ? ` ${n[0]}–${n.at(-1)}` : ` ${Math.min(...n)}–${Math.max(...n)}`}</span>`; }).join('');
-  fill(selTier, TIERS.map((x, j) => [j, x.name]), 1);
+  fill(selTier, [['', 'Choose…'], ...TIERS.map((x, j) => [j, x.name])], '');
   fill(selSec, [['', '—']]); fill(selRow, [['', '—']]); fill(selSeat, [['', '—']]);
-  selTier.value = '';
 }
 
 /* ---------- section seat chart: every seat of the chosen section at its real position, court at the bottom ----------
    Coordinates are metres, turned so you look at the chart the way you'd face the court from the section. */
-const chart = $('seatChart'), chartBox = $('chartBox'), chartCap = $('chartCap'), chartTitle = $('chartTitle');
+const chart = $('seatChart'), chartBox = $('seatBlock'), chartCap = $('chartCap');
 let chartKey = '', chartVB = null, chartFull = null;
+const CHART_HINT = 'Tap a seat · scroll to zoom';
 const seatLabel = i => { const s = seats[i]; return `Row ${rowsOf(s.t, s.k)[s.r]} · Seat ${s.n}`; };
 const setVB = vb => { chartVB = vb; chart.setAttribute('viewBox', vb.join(' ')); };
 function drawSeatChart(t, k) {
@@ -676,6 +729,7 @@ function drawSeatChart(t, k) {
       all.push(row);
     });
     const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;            // facing the court
+    if (CONCERT && TIERS[t].flat) { fx = Math.sign(FOCUS.x - seats[all.flat()[0]].x) || -1; fz = 0; }   // floor grid: square to the stage
     const P = i => [-seats[i].x * fz + seats[i].z * fx, seats[i].x * fx + seats[i].z * fz];
     const pts = all.flat().map(P), us = pts.map(p => p[0]), vs = pts.map(p => p[1]);
     const u0 = Math.min(...us) - 1.4, u1 = Math.max(...us) + 1.4, v0 = Math.min(...vs) - 0.8, v1 = Math.max(...vs) + 1.6;
@@ -690,12 +744,11 @@ function drawSeatChart(t, k) {
     });
     chart.innerHTML = svg;
     chartFull = [u0, v0, u1 - u0, v1 - v0]; setVB(chartFull);
-    chartTitle.textContent = `${TIERS[t].name} · Section ${sectionNumber(TIERS[t], k)}`;
     chartBox.classList.add('on');
   }
   chart.querySelector('.st.sel')?.classList.remove('sel');
   chart.querySelector(`.st[data-i="${selected}"]`)?.classList.add('sel');
-  chartCap.textContent = selected >= 0 ? seatLabel(selected) : '';
+  chartCap.textContent = CHART_HINT;
 }
 {
   // hover shows the seat, click flies there; wheel zooms and drag pans the chart
@@ -703,7 +756,7 @@ function drawSeatChart(t, k) {
   const toChart = e => { const r = chart.getBoundingClientRect(), s = Math.max(chartVB[2] / r.width, chartVB[3] / r.height);
     return [chartVB[0] + chartVB[2] / 2 + (e.clientX - r.left - r.width / 2) * s, chartVB[1] + chartVB[3] / 2 + (e.clientY - r.top - r.height / 2) * s, s]; };
   chart.addEventListener('pointerover', e => { const c = e.target.closest('.st'); if (c) chartCap.textContent = seatLabel(+c.dataset.i); });
-  chart.addEventListener('pointerleave', () => { if (selected >= 0) chartCap.textContent = seatLabel(selected); });
+  chart.addEventListener('pointerleave', () => { chartCap.textContent = CHART_HINT; });
   chart.addEventListener('wheel', e => {
     e.preventDefault(); if (!chartVB) return;
     const [mx, my] = toChart(e), f = Math.exp(e.deltaY * 0.0015), [x, y, w, h] = chartVB;
@@ -759,7 +812,19 @@ renderer.setAnimationLoop(now => {
   for (const [tex, speed] of scrollers) tex.offset.x = (now / 1000 * speed) % 1;
   scrollers.tick?.(now);
   composer.render();
+  setCtrl();
+  if (!renderer.shown) { renderer.shown = true; $('loader').classList.add('gone'); }
 });
+
+/* ---------- open a shared seat: ?event=..&level=..&sec=..&row=..&seat=.. ---------- */
+{
+  const q = new URLSearchParams(location.search), ti = TIERS.findIndex(t => t.id === q.get('level'));
+  const k = ti >= 0 ? TIERS[ti].secs.findIndex(s => String(s.num) === q.get('sec')) : -1;
+  if (k >= 0) {
+    const r = q.has('row') ? rowsOf(ti, k).indexOf(q.get('row')) : -1;
+    setTimeout(() => select(seatAt(ti, k, r >= 0 ? r : undefined, q.has('seat') ? +q.get('seat') : undefined)), 400);
+  }
+}
 
 /** Model-vs-official seat counts per section, for checking the calibration. */
 function compare() {
@@ -768,4 +833,4 @@ function compare() {
     return { tier: t.id, real: rows.reduce((a, r) => a + r.real, 0), model: rows.reduce((a, r) => a + r.model, 0), rows };
   });
 }
-window.__arena = { seats, TIERS, select, seatAt, flyHome, compare, camera, get mode() { return mode; }, get selected() { return selected; } };
+window.__arena = { seats, TIERS, select, seatAt, flyHome, compare, camera, renderer, composer, get mode() { return mode; }, get selected() { return selected; } };

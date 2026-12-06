@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Afterpay Arena – See the view from your seat</title>
 <meta name="description" content="Pick any seat at Afterpay Arena, Sydney Olympic Park, and see the view from it in 3D, for Sydney Kings basketball or a concert.">
+<meta property="og:title" content="Afterpay Arena – See the view from your seat">
+<meta property="og:description" content="Every seat, with its real section, row and seat number. Pick one and see the view in 3D.">
+<meta property="og:image" content="images/hero-kings-overview.webp">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="images/hero-kings-overview.webp">
 <style>
   :root { --bg:#0b0c14; --panel:#141624; --line:#2a2d45; --text:#e9e9f2; --dim:#9a9cb5; --purple:#5b2d90; --gold:#f5b82e; --pink:#e0457b; }
   * { box-sizing:border-box; }
@@ -12,9 +17,21 @@
   a { color:inherit; }
   .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
 
-  header.hero { position:relative; overflow:hidden; border-bottom:1px solid var(--line);
-    background: radial-gradient(ellipse 70% 90% at 75% 0%, #5b2d9055, transparent 70%), radial-gradient(ellipse 50% 70% at 10% 100%, #e0457b22, transparent 70%); }
-  .hero .wrap { padding-top:56px; padding-bottom:48px; display:grid; grid-template-columns:1.2fr 1fr; gap:32px; align-items:center; }
+  nav { position:sticky; top:0; z-index:10; background:#0b0c14cc; backdrop-filter:blur(10px); border-bottom:1px solid #2a2d4580; }
+  nav .wrap { display:flex; align-items:center; gap:18px; height:56px; }
+  nav .brand { display:flex; align-items:center; gap:10px; font-weight:700; text-decoration:none; }
+  nav .brand img { width:26px; height:26px; }
+  nav .links { margin-left:auto; display:flex; gap:6px; }
+  nav .links a { text-decoration:none; color:var(--dim); font-weight:600; font-size:14px; padding:7px 12px; border-radius:8px; }
+  nav .links a:hover { color:var(--text); background:#1d2036; }
+  header.hero { position:relative; overflow:hidden; border-bottom:1px solid var(--line); min-height:min(78vh, 640px); display:flex; align-items:flex-end;
+    background:#0b0c14 url(images/hero-kings-overview.webp) center 35% / cover no-repeat; }
+  header.hero::before { content:""; position:absolute; inset:0; background:linear-gradient(90deg, #0b0c14f2 0%, #0b0c14cc 38%, #0b0c1440 70%, #0b0c1400 100%), linear-gradient(0deg, #0b0c14 0%, #0b0c1400 35%); }
+  .hero .wrap { position:relative; width:100%; padding-top:72px; padding-bottom:56px; }
+  .hero .copy { max-width:560px; }
+  .hero .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+  .hero .chips span { font-size:12px; color:var(--dim); background:#0b0c14b3; border:1px solid var(--line); border-radius:999px; padding:5px 11px; }
+  .hero .chips b { color:var(--text); }
   .eyebrow { color:var(--gold); font-weight:700; font-size:12px; letter-spacing:.14em; text-transform:uppercase; }
   h1 { font-size:clamp(34px, 5vw, 54px); line-height:1.05; margin:10px 0 14px; letter-spacing:-.01em; }
   .lede { color:var(--dim); font-size:17px; max-width:34em; margin:0 0 22px; }
@@ -23,7 +40,9 @@
   .btn.kings { background:var(--purple); border-color:#7a45b8; }
   .btn.concert { background:#8f2550; border-color:#b8326a; }
   .btn:hover { filter:brightness(1.15); }
-  .bowl svg { width:100%; height:auto; display:block; }
+  .try { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; align-items:center; color:var(--dim); font-size:13px; }
+  .try a { text-decoration:none; color:var(--text); background:#1d2036; border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px; }
+  .try a:hover { border-color:var(--gold); }
 
   section { padding:44px 0; border-bottom:1px solid var(--line); }
   h2 { font-size:22px; margin:0 0 6px; }
@@ -45,8 +64,10 @@
   .card { display:flex; flex-direction:column; text-decoration:none; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; transition:transform .15s, border-color .15s; }
   .card:hover { transform:translateY(-3px); }
   .card.kings:hover { border-color:#7a45b8; } .card.concert:hover { border-color:#b8326a; }
-  .card .art { padding:18px 18px 0; background:linear-gradient(180deg, #0d0e18, var(--panel)); }
-  .card .art svg { width:100%; height:auto; display:block; }
+  .card .art { position:relative; aspect-ratio:16/9; overflow:hidden; background:#0d0e18; }
+  .card .art img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .4s; }
+  .card:hover .art img { transform:scale(1.04); }
+  .card .art .tag { position:absolute; left:12px; bottom:12px; font-size:12px; font-weight:600; background:#0b0c14d0; border:1px solid var(--line); border-radius:999px; padding:4px 10px; }
   .card .body { padding:18px 20px 20px; display:flex; flex-direction:column; gap:8px; flex:1; }
   .card h3 { margin:0; font-size:20px; }
   .card p { margin:0; color:var(--dim); font-size:14px; }
@@ -64,16 +85,29 @@
   footer p { margin:0 0 6px; max-width:60em; }
 
   @media (max-width: 820px) {
-    .hero .wrap, .choose { grid-template-columns:1fr; }
+    .choose { grid-template-columns:1fr; }
+    header.hero { min-height:auto; background-position:60% 30%; }
+    header.hero::before { background:linear-gradient(0deg, #0b0c14 10%, #0b0c14b3 60%, #0b0c1466 100%); }
+    nav .links a span { display:none; }
+    nav .brand { white-space:nowrap; font-size:15px; }
     .stats { grid-template-columns:1fr 1fr; }
     .steps { grid-template-columns:1fr; }
   }
 </style>
 </head>
 <body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="favicon.svg" alt="">Afterpay Arena <span style="color:var(--gold)">Seat View</span></a>
+    <div class="links">
+      <a href="seats.html?event=basketball">🏀 <span>Basketball</span></a>
+      <a href="seats.html?event=concert">🎤 <span>Concert</span></a>
+    </div>
+  </div>
+</nav>
 <header class="hero">
   <div class="wrap">
-    <div>
+    <div class="copy">
       <div class="eyebrow">Afterpay Arena · Sydney Olympic Park</div>
       <h1>See the view from your seat before you buy.</h1>
       <p class="lede">Every seat in the arena, with its real section, row and seat number. Pick one and fly into it in 3D, then look around and zoom in.</p>
@@ -81,22 +115,7 @@
         <a class="btn kings" href="seats.html?event=basketball">🏀 Sydney Kings game</a>
         <a class="btn concert" href="seats.html?event=concert">🎤 Concert</a>
       </div>
-    </div>
-    <div class="bowl" aria-hidden="true">
-      <!-- schematic bowl: three tiers round a court -->
-      <svg viewBox="0 0 400 300">
-        <defs><radialGradient id="g" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#f5b82e" stop-opacity=".25"/><stop offset="1" stop-color="#f5b82e" stop-opacity="0"/></radialGradient></defs>
-        <rect x="10" y="10" width="380" height="280" rx="120" fill="#4a5068" opacity=".55"/>
-        <rect x="40" y="38" width="320" height="224" rx="98" fill="#3f6fb5" opacity=".7"/>
-        <rect x="62" y="58" width="276" height="184" rx="78" fill="#6d3bb0"/>
-        <rect x="118" y="104" width="164" height="92" rx="8" fill="#0d0e18"/>
-        <rect x="132" y="116" width="136" height="68" rx="2" fill="#d9a866"/>
-        <line x1="200" y1="116" x2="200" y2="184" stroke="#fff" stroke-width="1.5"/><circle cx="200" cy="150" r="9" fill="#f5b82e"/>
-        <rect x="132" y="138" width="22" height="24" fill="#4b2482"/><rect x="246" y="138" width="22" height="24" fill="#4b2482"/>
-        <ellipse cx="200" cy="150" rx="150" ry="110" fill="url(#g)"/>
-        <circle cx="300" cy="96" r="7" fill="#fff" stroke="#000" stroke-width="2.5"/>
-        <path d="M300 96 C 270 60, 230 70, 205 140" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 5" opacity=".8"/>
-      </svg>
+      <div class="chips"><span><b>17,000+</b> real seats</span><span><b>3</b> levels</span><span><b>2</b> event layouts</span><span>Works on phone &amp; desktop</span></div>
     </div>
   </div>
 </header>
@@ -130,16 +149,7 @@
     <p class="sub">The arena is set up differently for each, so the seats, rows and numbers change too.</p>
     <div class="choose">
       <a class="card kings" href="seats.html?event=basketball">
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 400 200">
-            <rect x="20" y="10" width="360" height="190" rx="70" fill="#6d3bb0" opacity=".45"/>
-            <rect x="110" y="55" width="180" height="96" rx="4" fill="#d9a866"/>
-            <line x1="200" y1="55" x2="200" y2="151" stroke="#fff" stroke-width="2"/><circle cx="200" cy="103" r="12" fill="#f5b82e"/>
-            <rect x="110" y="86" width="30" height="34" fill="#4b2482"/><rect x="260" y="86" width="30" height="34" fill="#4b2482"/>
-            <rect x="120" y="38" width="160" height="10" rx="2" fill="#f5b82e"/><rect x="120" y="158" width="70" height="8" rx="2" fill="#f5b82e"/><rect x="210" y="158" width="70" height="8" rx="2" fill="#f5b82e"/>
-            <rect x="88" y="70" width="10" height="66" rx="2" fill="#f5b82e"/><rect x="302" y="70" width="10" height="66" rx="2" fill="#f5b82e"/>
-          </svg>
-        </div>
+        <div class="art"><img src="images/card-kings.webp" alt="View of the court from Club Level section 26" loading="lazy"><span class="tag">View from Club Level 26, Row C</span></div>
         <div class="body">
           <h3>🏀 Sydney Kings basketball</h3>
           <p>Court in the middle, with seats all the way round.</p>
@@ -148,19 +158,7 @@
         </div>
       </a>
       <a class="card concert" href="seats.html?event=concert">
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 400 200">
-            <rect x="20" y="10" width="360" height="190" rx="70" fill="#6d3bb0" opacity=".45"/>
-            <rect x="130" y="22" width="140" height="34" rx="3" fill="#2a2c3c" stroke="#ff5fa2" stroke-width="2"/>
-            <text x="200" y="44" fill="#ff9cc4" font-size="13" font-weight="700" text-anchor="middle" letter-spacing="3">STAGE</text>
-            <g fill="#e0457b">
-              <rect x="122" y="70" width="46" height="30" rx="2"/><rect x="177" y="70" width="46" height="30" rx="2"/><rect x="232" y="70" width="46" height="30" rx="2"/>
-              <rect x="122" y="108" width="46" height="28" rx="2"/><rect x="177" y="108" width="46" height="28" rx="2"/><rect x="232" y="108" width="46" height="28" rx="2"/>
-              <rect x="122" y="144" width="46" height="26" rx="2"/><rect x="177" y="144" width="46" height="12" rx="2"/><rect x="232" y="144" width="46" height="26" rx="2"/>
-            </g>
-            <rect x="185" y="161" width="30" height="12" rx="2" fill="#1a1b24" stroke="#7ad7ff"/>
-          </svg>
-        </div>
+        <div class="art"><img src="images/card-concert.webp" alt="View of the stage and seated floor from Club Level section 34" loading="lazy"><span class="tag">View from Club Level 34, Row B</span></div>
         <div class="body">
           <h3>🎤 Concert</h3>
           <p>End stage at the south end, with reserved seats on the floor.</p>
@@ -180,7 +178,14 @@
     <div class="steps">
       <div class="step"><b>Pick a section</b><span>Click it on the arena map, or choose level and section from the lists.</span></div>
       <div class="step"><b>Pick your seat</b><span>The section's seat chart shows every row and seat number, laid out as they are.</span></div>
-      <div class="step"><b>See the view</b><span>Fly into the seat, then drag to look around and scroll to zoom.</span></div>
+      <div class="step"><b>See the view</b><span>Fly into the seat, then drag to look around and scroll to zoom. Share the link and it opens the same seat.</span></div>
+    </div>
+    <div class="try">Jump straight to a seat:
+      <a href="seats.html?event=basketball&amp;level=courtside&amp;sec=1&amp;row=AAA&amp;seat=1012">🏀 Courtside 1, Row AAA</a>
+      <a href="seats.html?event=basketball&amp;level=lower&amp;sec=20&amp;row=F&amp;seat=442">🏀 Lower Bowl 20, Row F</a>
+      <a href="seats.html?event=basketball&amp;level=upper&amp;sec=81&amp;row=H">🏀 Upper 81, Row H</a>
+      <a href="seats.html?event=concert&amp;level=floor&amp;sec=B&amp;row=5&amp;seat=25">🎤 Floor B, Row 5</a>
+      <a href="seats.html?event=concert&amp;level=club&amp;sec=34&amp;row=B&amp;seat=192">🎤 Club 34, Row B</a>
     </div>
   </div>
 </section>
