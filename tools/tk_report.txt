@@ -1,0 +1,92 @@
+S1   tk  379 venue  344 matched<0.3m  173 median 0.33
+S2   tk  380 venue  371 matched<0.3m  303 median 0.19
+S3   tk  235 venue  242 matched<0.3m  142 median 0.26
+S4   tk  303 venue  282 matched<0.3m  164 median 0.27
+S5   tk  463 venue  415 matched<0.3m  304 median 0.20
+S6   tk  313 venue  304 matched<0.3m  165 median 0.29
+S7   tk  272 venue  272 matched<0.3m  159 median 0.27
+S8   tk  339 venue  330 matched<0.3m  263 median 0.19
+S9   tk  358 venue  379 matched<0.3m  259 median 0.17
+S10  tk  343 venue  362 matched<0.3m  191 median 0.27
+S11  tk  316 venue  344 matched<0.3m  134 median 0.37
+S12  tk  326 venue  317 matched<0.3m  260 median 0.19
+S13  tk  168 mirrored from S7: 21 rows, row-end rms 2.26 m
+S14  tk  303 mirrored from S6: 26 rows, row-end rms 0.74 m
+S15  tk  463 mirrored from S5: 29 rows, row-end rms 0.00 m
+S16  tk  303 mirrored from S4: 26 rows, row-end rms 0.19 m
+S17  tk  221 mirrored from S3: 21 rows, row-end rms 1.04 m
+S18  tk  326 venue  316 matched<0.3m  190 median 0.26
+S19  tk  304 venue  327 matched<0.3m  144 median 0.34
+S20  tk  343 venue  362 matched<0.3m  185 median 0.28
+S21  tk   79 venue   79 matched<0.3m   47 median 0.26
+S22  tk   79 venue   79 matched<0.3m   36 median 0.36
+S23  tk   78 venue   78 matched<0.3m   46 median 0.25
+S24  tk  135 venue  135 matched<0.3m  109 median 0.15
+S25  tk  111 venue  111 matched<0.3m   60 median 0.29
+S26  tk  129 venue  129 matched<0.3m   76 median 0.26
+S27  tk  111 venue  111 matched<0.3m   68 median 0.25
+S28  tk  135 venue  135 matched<0.3m   74 median 0.29
+S29  tk   79 venue   79 matched<0.3m   39 median 0.32
+S30  tk   80 venue   80 matched<0.3m   53 median 0.25
+S31  tk   80 venue   80 matched<0.3m   64 median 0.17
+S32  tk   81 venue   81 matched<0.3m   63 median 0.24
+S33  tk   82 venue   82 matched<0.3m   54 median 0.24
+S34  tk   97 venue   97 matched<0.3m   50 median 0.29
+S35  tk   83 venue   83 matched<0.3m   53 median 0.27
+S36  tk   81 venue   81 matched<0.3m   48 median 0.26
+S37  tk   80 venue   80 matched<0.3m   42 median 0.27
+S38  tk   80 venue   81 matched<0.3m   52 median 0.26
+S39  tk   79 venue   80 matched<0.3m   76 median 0.14
+S40  tk  135 venue  135 matched<0.3m   82 median 0.24
+S41  tk  111 venue  111 matched<0.3m   45 median 0.33
+S42  tk  125 venue  125 matched<0.3m   80 median 0.24
+S43  tk  111 venue  111 matched<0.3m   73 median 0.26
+S44  tk  135 venue  135 matched<0.3m   73 median 0.28
+S45  tk   79 venue   79 matched<0.3m   77 median 0.12
+S46  tk   79 venue   79 matched<0.3m   64 median 0.20
+S47  tk   79 venue   79 matched<0.3m   65 median 0.20
+S48  tk   79 venue   79 matched<0.3m   23 median 0.50
+S49  tk   79 venue   79 matched<0.3m   24 median 0.35
+S50  tk   97 venue   97 matched<0.3m   47 median 0.30
+S51  tk   79 venue   79 matched<0.3m   29 median 0.40
+S52  tk   79 venue   79 matched<0.3m   29 median 0.40
+S53  tk  248 venue  249 matched<0.3m  202 median 0.21
+S54  tk  225 venue  226 matched<0.3m  128 median 0.27
+S55  tk  248 venue  249 matched<0.3m  158 median 0.25
+S56  tk  267 venue  266 matched<0.3m  164 median 0.26
+S57  tk  268 venue  270 matched<0.3m  165 median 0.24
+S58  tk  266 venue  267 matched<0.3m  155 median 0.27
+S59  tk  249 venue  249 matched<0.3m  150 median 0.24
+S60  tk  223 venue  223 matched<0.3m  137 median 0.25
+S61  tk  172 venue  171 matched<0.3m   80 median 0.32
+S62  tk  140 venue  141 matched<0.3m   80 median 0.26
+S63  tk  156 venue  157 matched<0.3m  102 median 0.24
+S64  tk  188 venue  188 matched<0.3m  181 median 0.10
+S65  tk  192 venue  192 matched<0.3m  191 median 0.09
+S66  tk  212 venue  212 matched<0.3m  138 median 0.24
+S67  tk  255 venue  255 matched<0.3m  176 median 0.24
+S68  tk  225 venue  226 matched<0.3m  125 median 0.29
+S69  tk  225 venue  226 matched<0.3m  129 median 0.26
+S70  tk  225 venue  226 matched<0.3m  126 median 0.27
+S71  tk  248 venue  249 matched<0.3m  139 median 0.27
+S72  tk  244 venue  243 matched<0.3m  112 median 0.31
+S73  tk  266 venue  270 matched<0.3m  121 median 0.32
+S74  tk  246 venue  244 matched<0.3m  125 median 0.30
+S75  tk  249 venue  249 matched<0.3m  152 median 0.26
+S76  tk  249 venue  249 matched<0.3m  146 median 0.26
+S77  tk  226 venue  226 matched<0.3m  170 median 0.23
+S78  tk  224 venue  224 matched<0.3m  129 median 0.28
+S79  tk  226 venue  225 matched<0.3m  126 median 0.29
+S80  tk  298 venue  298 matched<0.3m  221 median 0.24
+S81  tk  303 venue  303 matched<0.3m  227 median 0.24
+S82  tk  299 venue  298 matched<0.3m  216 median 0.24
+S83  tk  255 venue  257 matched<0.3m  219 median 0.16
+S84  tk  224 venue  225 matched<0.3m  166 median 0.22
+C1   tk   60 global fit, slid 6.2 m towards the court
+C2   tk   60 global fit, slid 6.2 m towards the court
+C3   tk   28 global fit, slid 10.6 m towards the court
+C4   tk   28 global fit, slid 10.6 m towards the court
+C5   tk   42 global fit, slid 12.1 m towards the court
+C6   tk   42 global fit, slid 12.1 m towards the court
+C7   tk   17 global fit, slid 3.1 m towards the court
+C8   tk   16 global fit, slid 3.1 m towards the court

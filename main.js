@@ -80,13 +80,8 @@ function makeLine(x0, z0, x1, z1) {
   let nx = dz / L, nz = -dx / L; if (nx * (x0 + x1) + nz * (z0 + z1) < 0) { nx = -nx; nz = -nz; }
   return { point: (u, R) => ({ x: x0 + dx * u + nx * R, z: z0 + dz * u + nz * R, nx, nz }) };
 }
-// courtside blocks: [number, back-edge line, rows]. Front row sits ~2 m off the playing lines.
-const courtBlock = (num, x0, z0, x1, z1, n) => ({ num, u0: 0, u1: 1, path: makeLine(x0, z0, x1, z1), rows: [...Array(n).keys()].map(r => String(r + 1)) });
-const COURTSIDE = [
-  courtBlock(1, -12.5, -11.4, -0.6, -11.4, 2), courtBlock(2, 0.6, -11.4, 12.5, -11.4, 2),       // west sideline
-  courtBlock(3, 18.4, -7.5, 18.4, -1.6, 2), courtBlock(4, 18.4, 1.6, 18.4, 7.5, 2),             // north baseline
-  courtBlock(5, -20.2, 1.6, -20.2, 7.5, 4), courtBlock(6, -20.2, -7.5, -20.2, -1.6, 4),         // south baseline
-];
+// courtside sections come straight from Ticketek's seat map (seats.js): floor seating, no stand under them
+const COURTSIDE = REAL_SEATS.filter(o => o.tier === 'courtside').map(o => ({ num: o.sec, rows: o.rows.map(r => r.row) }));
 
 function measuredSections(str, Rmid) {
   const s = str.split(' ').map(e => { const [num, lo, hi, real] = e.split(':').map(Number); return { num, lo, hi, real, mid: ((lo + wrap180(hi - lo) / 2) % 360 + 360) % 360 }; })
@@ -99,7 +94,7 @@ const letters = (a, b) => { const o = []; for (let c = a.charCodeAt(0); c <= b.c
 const dbl = (a, b) => letters(a, b).map(l => l + l);
 const LOWER_SIDE = [...dbl('D', 'L'), ...letters('A', 'J')];      // 19 rows: 9 retractable + 10 fixed
 const LOWER_END = [...dbl('D', 'S'), ...letters('A', 'J')];       // 26 rows: 16 retractable + 10 fixed
-const NORTH_END = new Set([3, 4, 5, 6, 7]), SOUTH_END = new Set([13, 14, 15, 16, 17]);   // south end: permanent rows only
+const END_STAND = new Set([3, 4, 5, 6, 7, 13, 14, 15, 16, 17]);   // full retractable stands at both ends for basketball
 
 // rEnd = back edge of the tier (offset from the core). Heights are not in this table: no published
 // section drawing of the bowl exists, so they are DERIVED below from the calibrated plan using the
@@ -107,7 +102,7 @@ const NORTH_END = new Set([3, 4, 5, 6, 7]), SOUTH_END = new Set([13, 14, 15, 16,
 const TIERS = [
   { id: 'courtside', name: 'Courtside', path: MAIN, secs: COURTSIDE,
     rEnd: 0, depth: 0.9, color: '#f5b82e', seat: 0x3a2a10 },
-  { id: 'lower', name: 'Lower Bowl (Ground Level)', path: MAIN, secs: measuredSections(MAP_LOWER, 16), rowsFor: n => NORTH_END.has(n) ? LOWER_END : SOUTH_END.has(n) ? letters('A', 'J') : LOWER_SIDE,
+  { id: 'lower', name: 'Lower Bowl (Ground Level)', path: MAIN, secs: measuredSections(MAP_LOWER, 16), rowsFor: n => END_STAND.has(n) ? LOWER_END : LOWER_SIDE,
     rEnd: 24.6, depth: 0.87, C: 0.09, fixedRows: 10, fill: 0.78, color: '#6d3bb0', seat: 0x3b2470 },
   { id: 'club', name: 'Club Level (Level 1)', path: MAIN, secs: measuredSections(MAP_CLUB, 31.4), rowsFor: () => letters('A', 'H'),
     rEnd: 35.06, depth: 0.92, C: 0.09, color: '#3f6fb5', seat: 0x24345e },
@@ -154,58 +149,48 @@ const rowsOf = (ti, k) => TIERS[ti].secs[k].realRows ?? TIERS[ti].secs[k].rows;
 const sectionNumber = (t, k) => t.secs[k].num;
 
 /* ---------- seat table ----------
-   Lower, club and upper seats are the venue's real seats (seats.js): exact plan positions from the
-   venue seat map, row letters and seat numbers from the seat-number chart. Heights come from the
-   stepped concrete of the section each seat sits in. Courtside is still generated. */
+   Every seat is a real one from Ticketek's seat map (seats.js): sections, row letters and seat numbers as
+   sold, laid on the venue-map calibration. Heights come from the stepped concrete of the section each
+   seat sits in; courtside is flat floor seating. */
 const seats = [];                 // {t, k, r, n, x, y, z, nx, nz}; n = real seat number
 const blocks = new Map();         // "t|k|r" -> {start, count, nums}
 const coreR = (x, z) => Math.hypot(x - Math.max(-HX, Math.min(HX, x)), z - Math.max(-HZ, Math.min(HZ, z)));
+/* Lower bowl: the stands are built from the real rows. Each row is one tread at its mean distance from the
+   bowl core; tread height follows the sideline sightline profile as a function of that distance (so the
+   retractable rows in front run down towards the floor). */
+const LOWER_Y = (() => {
+  const lo = TIERS[1], n = LOWER_SIDE.length, side = sightlineRows(lo, n, 1.2);
+  const P = side.map((y, r) => [rowFront(lo, n, r) + 0.5 * lo.depth, y]);
+  return R => {
+    let i = P.findIndex(p => p[0] > R); i = i < 1 ? (i === 0 ? 1 : P.length - 1) : i;
+    const [r0, y0] = P[i - 1], [r1, y1] = P[i];
+    return Math.max(0.35, y0 + (y1 - y0) * (R - r0) / (r1 - r0));
+  };
+})();
 for (const rs of REAL_SEATS) {
   const ti = TIERS.findIndex(t => t.id === rs.tier), t = TIERS[ti], k = t.secs.findIndex(s => s.num === rs.sec), sec = t.secs[k];
   sec.realRows = rs.rows.map(r => r.row);
   const nR = sec.rows.length, r0 = rowFront(t, nR, 0);
+  let treadY = null;
+  if (t.id === 'lower') {
+    // rows are stored front to back; treads span the midpoints between neighbouring rows
+    const Rs = rs.rows.map(r => r.seats.reduce((a, s) => a + coreR(s[0], s[1]), 0) / r.seats.length).sort((a, b) => a - b);
+    const edges = Rs.map((R, i) => i ? (R + Rs[i - 1]) / 2 : R - 0.45).concat(Rs.at(-1) + 0.45);
+    sec.prof = [[edges[0], 0]];
+    Rs.forEach((R, i) => sec.prof.push([edges[i], LOWER_Y(R)], [edges[i + 1], LOWER_Y(R)]));
+    sec.top = LOWER_Y(Rs.at(-1));
+    treadY = R => { let i = 0; while (i < Rs.length - 1 && R > edges[i + 1]) i++; return LOWER_Y(Rs[i]); };
+  }
   rs.rows.forEach((row, r) => {
     const start = seats.length;
     for (const [x, z, n, h] of row.seats) {
       const step = Math.max(0, Math.min(nR - 1, Math.floor((coreR(x, z) - r0) / t.depth)));
-      seats.push({ t: ti, k, r, n, x, y: sec.ys[step], z, nx: Math.sin(h), nz: Math.cos(h) });
+      const y = t.id === 'courtside' ? sec.ys[Math.min(r, nR - 1)] : treadY ? treadY(coreR(x, z)) : sec.ys[step];
+      seats.push({ t: ti, k, r, n, x, y, z, nx: Math.sin(h), nz: Math.cos(h) });
     }
     blocks.set(`${ti}|${k}|${r}`, { start, count: seats.length - start, nums: row.seats.map(s => s[2]) });
   });
 }
-TIERS.forEach((t, ti) => {
-  if (t.id !== 'courtside') return;
-  t.secs.forEach((sec, k) => {
-    const { u0, u1, rows } = sec, nR = rows.length, M = 48, path = sec.path ?? t.path;
-    const lines = rows.map((_, r) => {
-      const R = rowFront(t, nR, r) + t.depth * 0.6, pts = [], cum = [0];
-      for (let i = 0; i <= M; i++) {
-        pts.push(path.point(u0 + (u1 - u0) * i / M, R));
-        if (i) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
-      }
-      return { R, cum, full: Math.max(0, Math.floor((cum[M] - AISLE) / SEAT_W)) };
-    });
-    // Scale each row so the section holds the official seat count (the real bowl has wider aisles and
-    // vomitories than a plain 1.1 m gap). South-end lower sections sit behind a stage on the official
-    // map, so they have no usable count and take the tier's typical ratio instead.
-    const full = lines.reduce((a, l) => a + l.full, 0);
-    const fillRatio = sec.real ? Math.min(1, sec.real / full) : 1;
-    rows.forEach((_, r) => {
-      const { R, cum } = lines[r], y = sec.ys[r];
-      const L = cum[M], n = Math.round(lines[r].full * fillRatio);
-      const start = seats.length;
-      let seg = 1;
-      for (let j = 0; j < n; j++) {
-        const s = (L - (n - 1) * SEAT_W) / 2 + j * SEAT_W;
-        while (seg < M && cum[seg] < s) seg++;
-        const f = (s - cum[seg - 1]) / (cum[seg] - cum[seg - 1]);
-        const p = path.point(u0 + (u1 - u0) * (seg - 1 + f) / M, R);
-        seats.push({ t: ti, k, r, n: j + 1, x: p.x, y, z: p.z, nx: p.nx, nz: p.nz });
-      }
-      blocks.set(`${ti}|${k}|${r}`, { start, count: n, nums: [...Array(n).keys()].map(j => j + 1) });
-    });
-  });
-});
 
 /* ---------- renderer / scene ---------- */
 const stage = document.getElementById('stage');
@@ -275,9 +260,10 @@ function sweep(profile, material, { path = MAIN, u0 = 0, u1 = 1, NU = 256, capY,
 
 /* ---------- bowl structure ---------- */
 const concrete = std(0x3a3d4c);
-TIERS.forEach(t => t.secs.forEach(sec => {
-  const n = sec.rows.length, prof = [[rowFront(t, n, 0), t.base]];
-  for (let r = 0; r < n; r++) { const y = sec.ys[r]; prof.push([rowFront(t, n, r), y], [rowFront(t, n, r + 1), y]); }
+TIERS.forEach(t => t.id !== 'courtside' && t.secs.forEach(sec => {
+  const n = sec.rows.length, prof = sec.prof ?? [[rowFront(t, n, 0), t.base]];
+  if (!sec.prof) for (let r = 0; r < n; r++) { const y = sec.ys[r]; prof.push([rowFront(t, n, r), y], [rowFront(t, n, r + 1), y]); }
+  else if (prof.at(-1)[0] < t.rEnd) prof.push([t.rEnd, prof.at(-1)[1]]);         // fill to the concourse
   sweep(prof, concrete, { path: sec.path ?? t.path, u0: sec.u0, u1: sec.u1, NU: Math.max(6, Math.round((sec.u1 - sec.u0) * 300)), capY: t.base });
 }));
 const [CS, LO, CL, UP] = TIERS;
@@ -395,13 +381,6 @@ sweep([[UP.rEnd, UP.yTop], [OUTER_R, UP.yTop], [OUTER_R, ROOF_Y]], std(0x1b1c26)
   for (const sx of [-1, 1]) {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(8, 0.45, 0.55), std(0x2a1450)); bench.position.set(sx * 8, 0.25, 10.4); bench.castShadow = true; scene.add(bench);
     const back = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 0.08), std(0x4b2482)); back.position.set(sx * 8, 0.7, 10.7); scene.add(back);
-  }
-  // south end: the retractable stand is not deployed for basketball, leaving ~20 m of floor behind courtside 5-6.
-  // What actually fills it is not on the map; shown here as a carpeted event deck with an LED fascia under the stand.
-  {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.3, 26), std(0x241238)); deck.position.set(-30.6, 0.15, 0); deck.receiveShadow = true; scene.add(deck);
-    const tex = ledTexture('SYDNEY KINGS   ◆   HOME COURT   ◆', '#1a0d36', '#f5b82e', 1024, 128); tex.repeat.x = 2; scrollers.push([tex, 0.02]);
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(17, 2.6), glow(0xffffff, 1.6, { map: tex })); wall.rotation.y = Math.PI / 2; wall.position.set(-40.55, 2.0, 0); scene.add(wall);
   }
 
   // centre-hung scoreboard with a running game clock
