@@ -2,11 +2,15 @@
 (x = north, z = east). A global similarity fit puts Ticketek's map on ours; then each section is
 refined by ICP against the venue-map seat positions we already had, so the seats sit on the
 calibrated bowl. Seats the venue map lacked (e.g. retractable wedge rows) follow their section's fit.
-Usage: python -I tk_build.py ssd.json old_seats.js out_seats.js report.txt"""
+Usage: python -I tk_build.py ssd.json old_seats.js out_seats.js report.txt [concert summary.json]
+With `concert`, builds the seated-concert layout instead: floor sections A-J and the stage (from the
+Ticketek summary's section outlines), no courtside, and no mirrored south stand (it sits behind the stage)."""
 import json, sys, math, statistics as st
 tk = json.load(open(sys.argv[1]))
 src = open(sys.argv[2]).read(); ours = json.loads(src[src.index('['):src.rindex(']') + 1])
 out_js, report = sys.argv[3], sys.argv[4]
+CONCERT = len(sys.argv) > 5 and sys.argv[5] == 'concert'
+EXPORT = 'REAL_SEATS_CONCERT' if CONCERT else 'REAL_SEATS'
 TIER = lambda n: 'lower' if n <= 20 else 'club' if n <= 52 else 'upper'
 HX, HZ = 24.8, 8.7
 coreR = lambda x, z: math.hypot(x - max(-HX, min(HX, x)), z - max(-HZ, min(HZ, z)))
@@ -40,14 +44,16 @@ common = sorted(set(TK) & set(venue))
 A, B = simfit([cen([p for *_, p in TK[n]]) for n in common], [cen(venue[n]) for n in common])
 S = abs(A)
 lines, out, placed = [], [], {}
+FLOOR = {o['n'][1:]: o for o in tk if o['n'][1:].isalpha() and len(o['n']) == 2}
 jobs = [(n, 'S', TK[n]) for n in sorted(TK)] + \
-       [(n, 'C', [(r['n'], s['n'], complex(o['x'] + s['x'], o['y'] + s['y'])) for r in o['r'] for s in r['s']]) for n, o in sorted(COURTS.items())]
+       [(n, 'C', [(r['n'], s['n'], complex(o['x'] + s['x'], o['y'] + s['y'])) for r in o['r'] for s in r['s']]) for n, o in sorted(COURTS.items())] + \
+       [(n, 'F', [(r['n'], s['n'], complex(o['x'] + s['x'], o['y'] + s['y'])) for r in o['r'] for s in r['s']]) for n, o in sorted(FLOOR.items())]
 for n, kind, pts in jobs:
     # Ticketek lists a few rows twice (courtside); keep one copy of each seat
     seen = set(); pts = [t for t in pts if (t[0], t[1]) not in seen and not seen.add((t[0], t[1]))]
     a, b = A, B; T = lambda p: a * p + b
     V = venue.get(n, []) if kind == 'S' else []
-    MIRROR = {17: 3, 16: 4, 15: 5, 14: 6, 13: 7}
+    MIRROR = {} if CONCERT else {17: 3, 16: 4, 15: 5, 14: 6, 13: 7}
     if kind == 'S' and n in MIRROR:
         # South-end stand: Ticketek draws it squashed and the venue map only shows its back rows, but it is the
         # north stand mirrored (same rows, near-identical seat counts). Fit each row's centre to the mirrored
@@ -123,11 +129,29 @@ for n, kind, pts in jobs:
             if nrm.real * q.real + nrm.imag * q.imag < 0: nrm = -nrm
             seats.append([round(q.real, 2), round(q.imag, 2), num, round(math.atan2(nrm.real, nrm.imag), 3)])
         rr.append({'row': r, 'R': st.mean(coreR(s[0], s[1]) for s in seats), 'seats': seats})
-    rr.sort(key=lambda r: r['R'])
-    out.append({'tier': TIER(n) if kind == 'S' else 'courtside', 'sec': n, 'rows': [{'row': r['row'], 'seats': r['seats']} for r in rr]})
-open(out_js, 'w').write('// Real seats from Ticketek\'s Afterpay Arena seat map (basketball layout): row letters, seat numbers and\n'
-    '// layout as sold, placed on the venue-map calibration. x = north, z = east, metres from centre court; h = facing.\n'
-    'export const REAL_SEATS = ' + json.dumps(out, separators=(',', ':')) + ';\n')
+    rr.sort(key=lambda r: int(r['row']) if kind == 'F' else r['R'])
+    out.append({'tier': {'S': TIER(n) if kind == 'S' else '', 'C': 'courtside', 'F': 'floor'}[kind] or TIER(n), 'sec': n, 'rows': [{'row': r['row'], 'seats': r['seats']} for r in rr]})
+extra = ''
+if CONCERT:
+    # stage: the summary draws section outlines in its own frame; fit that frame to ours by section centres
+    summ = json.load(open(sys.argv[6]))
+    ours_c = {('S' + str(o['sec'])): cen([complex(s[0], s[1]) for r in o['rows'] for s in r['seats']]) for o in out if o['tier'] != 'floor'}
+    keys = [k for k in summ['sections'] if k in ours_c]
+    a2, b2 = simfit([complex(*summ['sections'][k]) for k in keys], [ours_c[k] for k in keys])
+    err = math.sqrt(st.mean(abs(a2 * complex(*summ['sections'][k]) + b2 - ours_c[k]) ** 2 for k in keys))
+    stage = [a2 * complex(*p) + b2 for p in summ['stage']]
+    sc = cen(stage)
+    lines.append(f"stage fit rms {err:.2f} m; stage centre ({sc.real:.1f}, {sc.imag:.1f}); corners " + ' '.join(f"({p.real:.1f},{p.imag:.1f})" for p in stage))
+    # floor seats face the stage
+    for o in out:
+        if o['tier'] != 'floor': continue
+        for r in o['rows']:
+            for s in r['seats']:
+                d = complex(s[0], s[1]) - sc; d /= abs(d); s[3] = round(math.atan2(d.real, d.imag), 3)
+    extra = 'export const STAGE = ' + json.dumps([[round(p.real, 2), round(p.imag, 2)] for p in stage]) + ';\n'
+open(out_js, 'w').write(f'// Real seats from Ticketek\'s Afterpay Arena seat map ({"seated concert" if CONCERT else "basketball"} layout): row letters,\n'
+    '// seat numbers and layout as sold, placed on the venue-map calibration. x = north, z = east, metres from centre court; h = facing.\n'
+    f'export const {EXPORT} = ' + json.dumps(out, separators=(',', ':')) + ';\n' + extra)
 open(report, 'w').write('\n'.join(lines) + '\n')
 print('\n'.join(lines))
 print('sections', len(out), 'seats', sum(len(r['seats']) for o in out for r in o['rows']), 'scale m/unit', S)

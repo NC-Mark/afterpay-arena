@@ -6,7 +6,21 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MAP_SHAPES, MAP_VIEWBOX } from './mapShapes.js';
-import { REAL_SEATS } from './seats.js';
+
+/* ---------- event layout: ?event=basketball (Sydney Kings) or ?event=concert (seated floor, end stage) ---------- */
+const EVENT = new URLSearchParams(location.search).get('event') === 'concert' ? 'concert' : 'basketball';
+const CONCERT = EVENT === 'concert';
+const DATA = CONCERT ? await import('./seats_concert.js') : await import('./seats.js');
+const REAL_SEATS = CONCERT ? DATA.REAL_SEATS_CONCERT : DATA.REAL_SEATS;
+const STAGE = DATA.STAGE ?? null;                           // stage outline [[x, z] x4] in metres (concert only)
+{
+  document.body.classList.toggle('concert', CONCERT);
+  document.getElementById(CONCERT ? 'swC' : 'swB').classList.add('on');
+  document.getElementById('title').innerHTML = CONCERT ? 'Afterpay Arena <span>Seat View</span>' : 'Sydney Kings <span>Seat View</span>';
+  document.getElementById('subtitle').textContent = CONCERT ? 'Afterpay Arena, Sydney Olympic Park · concert, seated floor, end stage' : 'Afterpay Arena, Sydney Olympic Park · basketball layout';
+  document.title = `${CONCERT ? 'Concert' : 'Sydney Kings'} – Afterpay Arena Seat View`;
+}
+const FOCUS = CONCERT ? new THREE.Vector3((STAGE[0][0] + STAGE[2][0]) / 2, 3.5, (STAGE[0][1] + STAGE[2][1]) / 2) : new THREE.Vector3(0, 1.2, 0);
 
 /* ------------------------------------------------------------------
    Arena definition. Everything (3D bowl, seats, 2D map, camera targets)
@@ -80,8 +94,8 @@ function makeLine(x0, z0, x1, z1) {
   let nx = dz / L, nz = -dx / L; if (nx * (x0 + x1) + nz * (z0 + z1) < 0) { nx = -nx; nz = -nz; }
   return { point: (u, R) => ({ x: x0 + dx * u + nx * R, z: z0 + dz * u + nz * R, nx, nz }) };
 }
-// courtside sections come straight from Ticketek's seat map (seats.js): floor seating, no stand under them
-const COURTSIDE = REAL_SEATS.filter(o => o.tier === 'courtside').map(o => ({ num: o.sec, rows: o.rows.map(r => r.row) }));
+// courtside (basketball) or floor (concert) sections come straight from Ticketek's seat map: flat floor seating
+const FLOOR_SECS = REAL_SEATS.filter(o => o.tier === (CONCERT ? 'floor' : 'courtside')).map(o => ({ num: o.sec, rows: o.rows.map(r => r.row) }));
 
 function measuredSections(str, Rmid) {
   const s = str.split(' ').map(e => { const [num, lo, hi, real] = e.split(':').map(Number); return { num, lo, hi, real, mid: ((lo + wrap180(hi - lo) / 2) % 360 + 360) % 360 }; })
@@ -100,8 +114,9 @@ const END_STAND = new Set([3, 4, 5, 6, 7, 13, 14, 15, 16, 17]);   // full retrac
 // section drawing of the bowl exists, so they are DERIVED below from the calibrated plan using the
 // standard sightline rule (each row's eye sees the near sideline over the head in front by C metres).
 const TIERS = [
-  { id: 'courtside', name: 'Courtside', path: MAIN, secs: COURTSIDE,
-    rEnd: 0, depth: 0.9, color: '#f5b82e', seat: 0x3a2a10 },
+  CONCERT
+    ? { id: 'floor', name: 'Floor', flat: true, path: MAIN, secs: FLOOR_SECS, rEnd: 0, depth: 0.9, color: '#e0457b', seat: 0x3a1424 }
+    : { id: 'courtside', name: 'Courtside', flat: true, path: MAIN, secs: FLOOR_SECS, rEnd: 0, depth: 0.9, color: '#f5b82e', seat: 0x3a2a10 },
   { id: 'lower', name: 'Lower Bowl (Ground Level)', path: MAIN, secs: measuredSections(MAP_LOWER, 16), rowsFor: n => END_STAND.has(n) ? LOWER_END : LOWER_SIDE,
     rEnd: 24.6, depth: 0.87, C: 0.09, fixedRows: 10, fill: 0.78, color: '#6d3bb0', seat: 0x3b2470 },
   { id: 'club', name: 'Club Level (Level 1)', path: MAIN, secs: measuredSections(MAP_CLUB, 31.4), rowsFor: () => letters('A', 'H'),
@@ -129,7 +144,7 @@ function sightlineRows(t, n, y0) {
 }
 {
   const [cs, lo, cl, up] = TIERS;
-  cs.base = 0; cs.secs.forEach(s => { s.ys = s.rows.map((_, r) => 0.05 + r * 0.1); });           // near-flat floor seating
+  cs.base = 0; cs.secs.forEach(s => { s.ys = s.rows.map((_, r) => CONCERT ? 0.05 : 0.05 + r * 0.1); });   // concert floor is flat; courtside rows step up slightly
   // lower: permanent back rows share one profile all round; the retractable rows in front run straight
   // down to the first row, so the longer end stands are shallower than the sides
   const side = sightlineRows(lo, LOWER_SIDE.length, 1.2), nFix = lo.fixedRows, fixed = side.slice(-nFix);
@@ -185,7 +200,7 @@ for (const rs of REAL_SEATS) {
     const start = seats.length;
     for (const [x, z, n, h] of row.seats) {
       const step = Math.max(0, Math.min(nR - 1, Math.floor((coreR(x, z) - r0) / t.depth)));
-      const y = t.id === 'courtside' ? sec.ys[Math.min(r, nR - 1)] : treadY ? treadY(coreR(x, z)) : sec.ys[step];
+      const y = t.flat ? sec.ys[Math.min(r, nR - 1)] : treadY ? treadY(coreR(x, z)) : sec.ys[step];
       seats.push({ t: ti, k, r, n, x, y, z, nx: Math.sin(h), nz: Math.cos(h) });
     }
     blocks.set(`${ti}|${k}|${r}`, { start, count: seats.length - start, nums: row.seats.map(s => s[2]) });
@@ -260,7 +275,7 @@ function sweep(profile, material, { path = MAIN, u0 = 0, u1 = 1, NU = 256, capY,
 
 /* ---------- bowl structure ---------- */
 const concrete = std(0x3a3d4c);
-TIERS.forEach(t => t.id !== 'courtside' && t.secs.forEach(sec => {
+TIERS.forEach(t => !t.flat && t.secs.forEach(sec => {
   const n = sec.rows.length, prof = sec.prof ?? [[rowFront(t, n, 0), t.base]];
   if (!sec.prof) for (let r = 0; r < n; r++) { const y = sec.ys[r]; prof.push([rowFront(t, n, r), y], [rowFront(t, n, r + 1), y]); }
   else if (prof.at(-1)[0] < t.rEnd) prof.push([t.rEnd, prof.at(-1)[1]]);         // fill to the concourse
@@ -322,7 +337,9 @@ sweep([[UP.rEnd, UP.yTop], [OUTER_R, UP.yTop], [OUTER_R, ROOF_Y]], std(0x1b1c26)
 
 /* ---------- floor, court, hoops, scoreboard, players ---------- */
 {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(110, 80), std(0x15161f)); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; floor.receiveShadow = true; scene.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(110, 80), std(CONCERT ? 0x1b1418 : 0x15161f)); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; floor.receiveShadow = true; scene.add(floor);
+  if (CONCERT) buildStage();
+  else {
 
   const S = 64, W = 32, H = 19, c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
   const g = c.getContext('2d'), X = x => (x + W / 2) * S, Z = z => (z + H / 2) * S;
@@ -420,6 +437,48 @@ sweep([[UP.rEnd, UP.yTop], [OUTER_R, UP.yTop], [OUTER_R, ROOF_Y]], std(0x1b1c26)
     p.scale.setScalar(1 + (i % 4) * 0.02); scene.add(cast(p));
   });
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), mat(0xd9682a)); ball.position.set(-7.25, 1.25, 0.3); ball.castShadow = true; scene.add(ball);
+  }
+}
+
+/** Concert end stage, from Ticketek's stage outline: deck, LED backdrop and side screens, lighting truss with
+    beams, a crowd barrier, and the front-of-house mixing desk in the gap Ticketek leaves behind floor section H. */
+function buildStage() {
+  const xs = STAGE.map(p => p[0]), zs = STAGE.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cz = (z0 + z1) / 2, W = z1 - z0, D = x1 - x0;
+  const add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+  add(new THREE.Mesh(new THREE.BoxGeometry(D, 1.8, W), std(0x0d0d12)), (x0 + x1) / 2, 0.9, cz);                 // deck
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.25, W), glow(0xff3d7f, 2.2)), x1 + 0.05, 1.7, cz);          // deck edge light
+  const screen = ledTexture('◆   AFTERPAY ARENA   ◆   LIVE   ', '#14051f', '#ff5fa2', 1024, 256); scrollers.push([screen, 0.015]);
+  const back = add(new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, 8), glow(0xffffff, 1.4, { map: screen })), x0 + 0.6, 7.5, cz); back.rotation.y = Math.PI / 2;
+  for (const s of [-1, 1]) {                                                                                     // side screens
+    const t = ledTexture('◆ LIVE ◆', '#14051f', '#7ad7ff', 512, 512);
+    const m = add(new THREE.Mesh(new THREE.PlaneGeometry(4.5, 6), glow(0xffffff, 1.3, { map: t })), x1 - 1.5, 9, cz + s * (W / 2 + 3.5)); m.rotation.y = Math.PI / 2;
+  }
+  const truss = std(0x2a2c38, { metalness: 0.6, roughness: 0.4 });
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, W + 4), truss), x1 - 1, 14, cz);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, W + 4), truss), (x0 + x1) / 2, 15, cz);
+  for (const s of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 14, 0.6), truss), x1 - 1, 7, cz + s * (W / 2 + 2));
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xff6fb0, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  for (let i = 0; i < 7; i++) {                                                                                  // light beams onto the stage
+    const z = z0 + 2 + i * (W - 4) / 6, beam = new THREE.Mesh(new THREE.ConeGeometry(1.8, 12, 20, 1, true), beamMat);
+    beam.position.set(x1 - 1 - 3, 8, z); beam.rotation.z = -0.25; scene.add(beam);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.5, 10), glow(0xffd1e6, 3)), x1 - 1, 13.6, z);
+  }
+  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });                                   // band, for scale
+  [[x1 - 2.5, cz], [x1 - 5, cz - 4], [x1 - 5, cz + 4], [x0 + 3, cz]].forEach(([x, z], i) => {
+    const p = new THREE.Group(), body = mat([0x111111, 0x2b2b33, 0x3b1d2b, 0x1d2b3b][i]);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 10), body); torso.position.y = 1.25;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), mat(0xc68b62)); head.position.y = 1.8;
+    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.8, 0.2), body); legs.position.y = 0.4;
+    p.add(torso, head, legs); p.position.set(x, 1.8, z); p.rotation.y = Math.PI / 2; scene.add(p);
+  });
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, W + 6), std(0x6a6e82, { metalness: 0.5 })), x1 + 2.6, 0.55, cz);   // crowd barrier
+  // front-of-house mix position: the block Ticketek leaves out of floor section H
+  const foh = REAL_SEATS.find(o => o.tier === 'floor' && o.sec === 'H'), hb = foh.rows.flatMap(r => r.seats);
+  const hx = Math.max(...hb.map(s => s[0])) + 3.2, hz = hb.reduce((a, s) => a + s[1], 0) / hb.length;
+  add(new THREE.Mesh(new THREE.BoxGeometry(4, 0.6, 7), std(0x1a1b24)), hx, 0.3, hz);
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 5), std(0x0b0b10)), hx, 1.15, hz);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 4.6), glow(0x7ad7ff, 1.2)), hx - 0.72, 1.5, hz);
 }
 
 /* ---------- seats + crowd (instanced) ---------- */
@@ -482,8 +541,8 @@ function flyToSeat(i, quick = false) {
   if (quick) p1 = camera.position.clone().add(V(0, 1.5, 0)).addScaledVector(f, 3);
   else if (selected >= 0 && mode !== 'orbit') p1 = camera.position.clone().addScaledVector(inward(seats[selected]), 12).add(V(0, 8, 0));
   else p1 = camera.position.clone().lerp(p2, 0.4).add(V(0, 4, 0));
-  startFly(eye, V(0, 1.2, 0), 62, p1, p2, quick ? 1100 : 3400, () => {
-    const d = V(0, 1.2, 0).sub(eye).normalize(); yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); mode = 'seat';
+  startFly(eye, FOCUS.clone(), 62, p1, p2, quick ? 1100 : 3400, () => {
+    const d = FOCUS.clone().sub(eye).normalize(); yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); mode = 'seat';
   });
 }
 function flyHome() {
@@ -505,14 +564,16 @@ function setHud() {
   if (selected < 0) { hud.textContent = 'Overview — pick a seat'; return; }
   const s = seats[selected], t = TIERS[s.t];
   const label = `<b>${t.name}</b> · Section ${sectionNumber(t, s.k)} · Row ${rowsOf(s.t, s.k)[s.r]} · Seat ${s.n}`;
-  hud.innerHTML = `${label} — ${Math.round(Math.hypot(s.x, s.y + EYE, s.z))} m from centre court`;
+  hud.innerHTML = CONCERT
+    ? `${label} — ${Math.round(Math.hypot(s.x - FOCUS.x, s.z - FOCUS.z))} m from the stage`
+    : `${label} — ${Math.round(Math.hypot(s.x, s.y + EYE, s.z))} m from centre court`;
 }
 function select(i, { quick = false, go = true } = {}) {
   if (selected >= 0) { seatMesh.setColorAt(selected, tmpC.setHex(TIERS[seats[selected].t].seat)); setScale(selected, occupied[selected]); }
   selected = i; const s = seats[i], t = TIERS[s.t];
   seatMesh.setColorAt(i, tmpC.setHex(0xffc400)); seatMesh.instanceColor.needsUpdate = true; setScale(i, false);
   fill(selTier, TIERS.map((x, j) => [j, x.name]), s.t);
-  fill(selSec, t.secs.map((sec, k) => [k, sec.num]).sort((a, b) => a[1] - b[1]), s.k);
+  fill(selSec, t.secs.map((sec, k) => [k, sec.num]).sort((a, b) => String(a[1]).localeCompare(String(b[1]), undefined, { numeric: true })), s.k);
   fill(selRow, rowsOf(s.t, s.k).map((r, j) => [j, r]), s.r);
   fill(selSeat, blocks.get(`${s.t}|${s.k}|${s.r}`).nums.map(n => [n, n]), s.n);
   map.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
@@ -547,22 +608,51 @@ const mapCentre = new Map();      // "t|k" -> [x, y] in map coordinates, for the
 {
   const tierIndex = Object.fromEntries(TIERS.map((t, i) => [t.id, i]));
   map.setAttribute('viewBox', MAP_VIEWBOX);
-  let svg = `<rect x="890" y="688" width="94" height="175" fill="#d9a866" stroke="#4b2482" stroke-width="5"/>`
+  let svg = CONCERT ? '' : `<rect x="890" y="688" width="94" height="175" fill="#d9a866" stroke="#4b2482" stroke-width="5"/>`
     + `<line x1="890" y1="775.5" x2="984" y2="775.5" stroke="#fff" stroke-width="1.5"/><circle cx="937" cy="775.5" r="11" fill="#f5b82e"/>`, labels = '';
   for (const sh of MAP_SHAPES) {
     if (!sh.key) { svg += `<polygon class="${sh.tab ? 'tab' : 'blk'}" points="${sh.pts}"/>`; continue; }
-    const [id, num] = sh.key.split(':'), ti = tierIndex[id], t = TIERS[ti], k = t.secs.findIndex(x => x.num === +num);
-    if (k < 0) continue;
+    const [id, num] = sh.key.split(':'), ti = tierIndex[id], t = TIERS[ti], k = t?.secs.findIndex(x => x.num === +num);
+    if (ti === undefined || k < 0) continue;                       // courtside blocks are not there in concert mode
     mapCentre.set(`${ti}|${k}`, sh.label ?? sh.c);
     svg += `<polygon class="sec" data-t="${ti}" data-k="${k}" fill="${t.color}" points="${sh.pts}"><title>${t.name} – ${id === 'courtside' ? 'Courtside' : 'Section'} ${num}</title></polygon>`;
     if (sh.label) labels += `<text x="${sh.label[0]}" y="${sh.label[1]}">${num}</text>`;
+  }
+  if (CONCERT) {
+    // The traced ticket map has no floor plan, so draw the stage and floor sections from their real positions,
+    // placed with a similarity fit (reflection allowed) from lower-bowl seat centres to their map labels.
+    const P = [], Q = [];
+    TIERS[1].secs.forEach((sec, k) => {
+      const mc = mapCentre.get(`1|${k}`); if (!mc) return;
+      const ss = seats.filter(s => s.t === 1 && s.k === k);
+      P.push([ss.reduce((a, s) => a + s.x, 0) / ss.length, ss.reduce((a, s) => a + s.z, 0) / ss.length]); Q.push(mc);
+    });
+    const fit = flip => {
+      const p = P.map(([x, z]) => [x, flip ? -z : z]), n = p.length;
+      const pm = p.reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n], [0, 0]), qm = Q.reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n], [0, 0]);
+      let sa = 0, sb = 0, sp = 0;
+      p.forEach((q, i) => { const px = q[0] - pm[0], pz = q[1] - pm[1], qx = Q[i][0] - qm[0], qy = Q[i][1] - qm[1]; sa += px * qx + pz * qy; sb += px * qy - pz * qx; sp += px * px + pz * pz; });
+      const a = sa / sp, b = sb / sp, f = ([x, z]) => { const zz = flip ? -z : z, dx = x - pm[0], dz = zz - pm[1]; return [qm[0] + a * dx - b * dz, qm[1] + b * dx + a * dz]; };
+      return { f, err: p.reduce((e, _, i) => e + Math.hypot(...[0, 1].map(j => f(P[i])[j] - Q[i][j])), 0) };
+    };
+    const { f: toMap } = [fit(false), fit(true)].sort((a, b) => a.err - b.err)[0];
+    const poly = pts => pts.map(p => toMap(p).map(v => v.toFixed(1)).join(',')).join(' ');
+    svg += `<polygon points="${poly(STAGE)}" fill="#2a2c3c" stroke="#ff5fa2" stroke-width="3"/>`;
+    const sc = toMap([FOCUS.x, FOCUS.z]); labels += `<text x="${sc[0]}" y="${sc[1]}" style="font-size:15px;letter-spacing:2px">STAGE</text>`;
+    TIERS[0].secs.forEach((sec, k) => {
+      const ss = seats.filter(s => s.t === 0 && s.k === k), xs = ss.map(s => s.x), zs = ss.map(s => s.z);
+      const [ax, bx, az, bz] = [Math.min(...xs) - 0.3, Math.max(...xs) + 0.3, Math.min(...zs) - 0.3, Math.max(...zs) + 0.3];
+      const c = toMap([(ax + bx) / 2, (az + bz) / 2]); mapCentre.set(`0|${k}`, [c[0], c[1] - 17]);
+      svg += `<polygon class="sec" data-t="0" data-k="${k}" fill="${TIERS[0].color}" points="${poly([[ax, az], [bx, az], [bx, bz], [ax, bz]])}"><title>Floor – Section ${sec.num}</title></polygon>`;
+      labels += `<text x="${c[0]}" y="${c[1]}">${sec.num}</text>`;
+    });
   }
   map.innerHTML = svg + labels + `<circle id="dot" r="9" fill="#fff" stroke="#000" stroke-width="3" style="display:none;pointer-events:none"/>`;
   map.addEventListener('click', e => {
     const el = e.target.closest('.sec'); if (!el) return;
     select(seatAt(+el.dataset.t, +el.dataset.k));
   });
-  $('legend').innerHTML = TIERS.map(t => { const n = t.secs.map(s => s.num); return `<span><i style="background:${t.color}"></i>${t.name}${t.id === 'courtside' ? '' : ` ${Math.min(...n)}–${Math.max(...n)}`}</span>`; }).join('');
+  $('legend').innerHTML = TIERS.map(t => { const n = t.secs.map(s => s.num); return `<span><i style="background:${t.color}"></i>${t.name}${t.id === 'courtside' ? '' : t.flat ? ` ${n[0]}–${n.at(-1)}` : ` ${Math.min(...n)}–${Math.max(...n)}`}</span>`; }).join('');
   fill(selTier, TIERS.map((x, j) => [j, x.name]), 1);
   fill(selSec, [['', '—']]); fill(selRow, [['', '—']]); fill(selSeat, [['', '—']]);
   selTier.value = '';
@@ -591,7 +681,7 @@ function drawSeatChart(t, k) {
     const u0 = Math.min(...us) - 1.4, u1 = Math.max(...us) + 1.4, v0 = Math.min(...vs) - 0.8, v1 = Math.max(...vs) + 1.6;
     const col = TIERS[t].color;
     let svg = `<line x1="${u0 + 0.6}" x2="${u1 - 0.6}" y1="${v1 - 0.55}" y2="${v1 - 0.55}" stroke="${col}" stroke-width=".12" opacity=".6"/>`
-      + `<text x="${(u0 + u1) / 2}" y="${v1 - 0.2}" font-size=".42" style="letter-spacing:.2px">COURT</text>`;
+      + `<text x="${(u0 + u1) / 2}" y="${v1 - 0.2}" font-size=".42" style="letter-spacing:.2px">${CONCERT ? 'STAGE' : 'COURT'}</text>`;
     all.forEach((row, r) => {
       if (!row.length) return;
       const ends = [row[0], row[row.length - 1]].map(P).sort((a, b) => a[0] - b[0]);
