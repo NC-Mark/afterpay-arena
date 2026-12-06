@@ -1,2 +1,5 @@
-.vercel
+﻿.vercel
 .env*
+demo/
+__pycache__/
+*.pyc
