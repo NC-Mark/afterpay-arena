@@ -55,6 +55,8 @@ For example: [`seats.html?event=basketball&level=lower&sec=20&row=F&seat=442`](h
 | `index.html` | The landing page (static, no JavaScript). |
 | `seats.html` | The viewer page: the side panel and its styles. |
 | `main.js` | Everything else: bowl geometry, the three.js scene, seats and crowd, camera, the 2D map, the seat chart and the UI. |
+| `crowd.js` | The animated crowd: instanced people with two levels of detail. |
+| `game.js` | The basketball game on court: players, referees, benches, cheer squads. |
 | `seats.js`, `seats_concert.js` | The seat data for each layout (see below). |
 | `mapShapes.js` | Outlines for the 2D section map. |
 | `images/`, `favicon.svg` | Renders used on the landing page, and the icon. |

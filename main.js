@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createCrowd } from './crowd.js';
+import { createGame } from './game.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -210,11 +212,12 @@ for (const rs of REAL_SEATS) {
 /* ---------- renderer / scene ---------- */
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // nothing that casts a shadow moves
 stage.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -236,7 +239,7 @@ const sun = new THREE.DirectionalLight(0xfff2e0, 0.7); sun.position.set(8, 40, 1
 });
 
 // post-processing: bloom so LED ribbons, light banks and the scoreboard actually glow
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.5, 1.0);
 composer.addPass(bloom);
@@ -341,6 +344,7 @@ sweep([[UP.rEnd, UP.yTop], [OUTER_R, UP.yTop], [OUTER_R, ROOF_Y]], std(0x1b1c26)
 }
 
 /* ---------- floor, court, hoops, scoreboard, players ---------- */
+let game = null;
 {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(110, 80), std(CONCERT ? 0x1b1418 : 0x15161f)); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; floor.receiveShadow = true; scene.add(floor);
   if (CONCERT) buildStage();
@@ -408,14 +412,14 @@ sweep([[UP.rEnd, UP.yTop], [OUTER_R, UP.yTop], [OUTER_R, ROOF_Y]], std(0x1b1c26)
   // centre-hung scoreboard with a running game clock
   const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 512;
   const s = sc.getContext('2d'), st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8;
-  let clock = 151, lastTick = -1;
+  let clock = 151, lastTick = -1, score = [88, 84];
   const drawBoard = () => {
     s.fillStyle = '#07070d'; s.fillRect(0, 0, 1024, 512);
     const gr = s.createLinearGradient(0, 0, 1024, 0); gr.addColorStop(0, '#4b2482'); gr.addColorStop(0.5, '#6d3bb0'); gr.addColorStop(1, '#4b2482');
     s.fillStyle = gr; s.fillRect(0, 0, 1024, 92); s.fillStyle = '#f5b82e'; s.fillRect(0, 92, 1024, 6);
     s.textAlign = 'center'; s.textBaseline = 'middle'; s.font = 'bold 54px system-ui'; s.fillText('SYDNEY KINGS  ·  HOME GAME', 512, 48);
     s.fillStyle = '#12121c'; s.fillRect(60, 130, 392, 290); s.fillRect(572, 130, 392, 290);
-    s.fillStyle = '#fff'; s.font = 'bold 200px system-ui'; s.fillText('88', 256, 250); s.fillText('84', 768, 250);
+    s.fillStyle = '#fff'; s.font = 'bold 200px system-ui'; s.fillText(score[0], 256, 250); s.fillText(score[1], 768, 250);
     s.font = 'bold 44px system-ui'; s.fillStyle = '#f5b82e'; s.fillText('KINGS', 256, 385); s.fillStyle = '#b8bacb'; s.fillText('VISITORS', 768, 385);
     s.fillStyle = '#ff4433'; s.font = 'bold 72px system-ui'; s.fillText(`Q4  ${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')}`, 512, 462);
     st.needsUpdate = true;
@@ -428,20 +432,11 @@ sweep([[UP.rEnd, UP.yTop], [OUTER_R, UP.yTop], [OUTER_R, ROOF_Y]], std(0x1b1c26)
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 0.9, 64, 1, true), glow(0xffffff, 2, { map: ringTex })); ring.position.y = 21.3; scene.add(ring);
   const ring2 = new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.4, 0.35, 64, 1, true), glow(0xf5b82e, 2.2)); ring2.position.y = 28.3; scene.add(ring2);
 
-  // players, for scale
-  const SKIN = [0x8d5a3b, 0x5c3a25, 0xc68b62, 0x3f2718, 0xe0ac86];
-  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
-  const G = { torso: new THREE.CapsuleGeometry(0.19, 0.42, 4, 10), shorts: new THREE.CylinderGeometry(0.2, 0.22, 0.34, 10), leg: new THREE.CapsuleGeometry(0.075, 0.72, 3, 8),
-    arm: new THREE.CapsuleGeometry(0.055, 0.58, 3, 8), head: new THREE.SphereGeometry(0.12, 14, 10), shoe: new THREE.BoxGeometry(0.12, 0.09, 0.3) };
-  [[-9, -2, 0], [-6, 3, 0], [-11, 1, 0], [-4, -4, 0], [-7.5, 0, 0], [-8, -3, 1], [-5, 2, 1], [-11.5, -0.5, 1], [-3, -3, 1], [-6.5, 5, 1]].forEach(([x, z, team], i) => {
-    const p = new THREE.Group(), jersey = mat(team ? 0xf4f4f6 : 0x5b2d90), skin = mat(SKIN[i % SKIN.length]), shoe = mat(team ? 0x22232b : 0xf5b82e);
-    const add = (g, m, px, py, pz, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(px, py, pz); o.rotation.z = rz; p.add(o); return o; };
-    add(G.torso, jersey, 0, 1.42, 0); add(G.shorts, jersey, 0, 1.0, 0); add(G.head, skin, 0, 1.93, 0);
-    for (const sd of [-1, 1]) { add(G.leg, skin, sd * 0.11, 0.48, 0); add(G.shoe, shoe, sd * 0.11, 0.05, 0.05); add(G.arm, skin, sd * 0.27, 1.38, 0, sd * (i % 3 === 0 ? 2.6 : 0.16)); }
-    p.position.set(x, 0.02, z); p.rotation.y = Math.atan2(-12.4 - x, -z) + (team ? Math.PI : 0) + (i * 1.7 % 1 - 0.5);
-    p.scale.setScalar(1 + (i % 4) * 0.02); scene.add(cast(p));
+  // the game itself: players, officials, benches, cheer squads; baskets update the board and rouse the crowd
+  game = createGame(scene, {
+    cheer: (level, ms) => crowd.cheer(level, ms),
+    score: (h, a) => { score = [h, a]; drawBoard(); },
   });
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), mat(0xd9682a)); ball.position.set(-7.25, 1.25, 0.3); ball.castShadow = true; scene.add(ball);
   }
 }
 
@@ -492,35 +487,17 @@ const seatGeo = mergeGeometries([
   new THREE.BoxGeometry(0.44, 0.5, 0.06).translate(0, 0.68, 0.22),
 ]);
 const seatMesh = new THREE.InstancedMesh(seatGeo, new THREE.MeshLambertMaterial(), seats.length);
-const crowdGeo = mergeGeometries([
-  new THREE.CapsuleGeometry(0.17, 0.3, 3, 8).scale(1.15, 1, 0.75).translate(0, 0.76, 0.02),   // torso + shoulders
-  new THREE.BoxGeometry(0.36, 0.14, 0.4).translate(0, 0.5, -0.16),                             // lap
-]);
-const crowdMesh = new THREE.InstancedMesh(crowdGeo, new THREE.MeshLambertMaterial(), seats.length);
-// heads are a second instanced mesh sharing the same transforms, so they can carry skin and hair tones
-const headGeo = mergeGeometries([
-  new THREE.SphereGeometry(0.105, 10, 8).translate(0, 1.17, 0),
-  new THREE.CylinderGeometry(0.045, 0.05, 0.1, 6).translate(0, 1.05, 0),
-]);
-const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial(), seats.length);
-headMesh.instanceMatrix = crowdMesh.instanceMatrix;
-const SKINS = [0xf1c7a5, 0xe0ac86, 0xc68b62, 0x9a6442, 0x6b4129, 0x4a2c1b, 0xf6d6bd, 0xd9a47c];
-const SHIRTS = [0x5b2d90, 0x5b2d90, 0x7a3fd0, 0xf5b82e, 0xf5b82e, 0xffffff, 0x1b1b22, 0x777b88, 0xc8553d, 0x2d5fa8];
-const occupied = new Uint8Array(seats.length);
+const crowd = createCrowd(seats, { concert: CONCERT });
 {
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0), col = new THREE.Color();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
   let rnd = 12345; const rand = () => (rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296;
   seats.forEach((s, i) => {
     q.setFromAxisAngle(up, Math.atan2(s.nx, s.nz));
     m.compose(new THREE.Vector3(s.x, s.y, s.z), q, one); seatMesh.setMatrixAt(i, m);
     seatMesh.setColorAt(i, col.setHex(TIERS[s.t].seat).offsetHSL(0, 0, (rand() - 0.5) * 0.03));
-    occupied[i] = rand() < 0.78 ? 1 : 0;
-    m.compose(new THREE.Vector3(s.x, s.y, s.z), q, occupied[i] ? one : zero); crowdMesh.setMatrixAt(i, m);
-    crowdMesh.setColorAt(i, col.setHex(SHIRTS[Math.floor(rand() * SHIRTS.length)]).offsetHSL(0, 0, (rand() - 0.5) * 0.1));
-    headMesh.setColorAt(i, col.setHex(SKINS[Math.floor(rand() * SKINS.length)]));
   });
 }
-scene.add(seatMesh, crowdMesh, headMesh);
+scene.add(seatMesh, ...crowd.meshes);
 
 /* ---------- camera modes: orbit -> fly -> seat ---------- */
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -562,8 +539,7 @@ function flyHome() {
 const $ = id => document.getElementById(id);
 const selTier = $('selTier'), selSec = $('selSec'), selRow = $('selRow'), selSeat = $('selSeat'), hud = $('hud'), map = $('map');
 const fill = (sel, items, value) => { sel.innerHTML = items.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); if (value !== undefined) sel.value = value; };
-const tmpM = new THREE.Matrix4(), tmpC = new THREE.Color();
-const setScale = (i, on) => { crowdMesh.getMatrixAt(i, tmpM); const p = V(0, 0, 0), q = new THREE.Quaternion(), s = V(0, 0, 0); tmpM.decompose(p, q, s); tmpM.compose(p, q, on ? V(1, 1, 1) : V(0, 0, 0)); crowdMesh.setMatrixAt(i, tmpM); crowdMesh.instanceMatrix.needsUpdate = true; };
+const tmpC = new THREE.Color();
 
 const distLabel = s => CONCERT
   ? `${Math.round(Math.hypot(s.x - FOCUS.x, s.z - FOCUS.z))} m from the stage`
@@ -613,9 +589,9 @@ function setCtrl() {
     : 'Drag to orbit · Scroll to zoom · Click any seat to sit there';
 }
 function select(i, { quick = false, go = true } = {}) {
-  if (selected >= 0) { seatMesh.setColorAt(selected, tmpC.setHex(TIERS[seats[selected].t].seat)); setScale(selected, occupied[selected]); }
+  if (selected >= 0) { seatMesh.setColorAt(selected, tmpC.setHex(TIERS[seats[selected].t].seat)); crowd.show(selected, true); }
   selected = i; const s = seats[i], t = TIERS[s.t];
-  seatMesh.setColorAt(i, tmpC.setHex(0xffc400)); seatMesh.instanceColor.needsUpdate = true; setScale(i, false);
+  seatMesh.setColorAt(i, tmpC.setHex(0xffc400)); seatMesh.instanceColor.needsUpdate = true; crowd.show(i, false);
   fill(selTier, TIERS.map((x, j) => [j, x.name]), s.t);
   fill(selSec, t.secs.map((sec, k) => [k, sec.num]).sort((a, b) => String(a[1]).localeCompare(String(b[1]), undefined, { numeric: true })), s.k);
   fill(selRow, rowsOf(s.t, s.k).map((r, j) => [j, r]), s.r);
@@ -643,7 +619,7 @@ selRow.onchange = () => select(seatAt(+selTier.value, +selSec.value, +selRow.val
 selSeat.onchange = () => select(seatAt(+selTier.value, +selSec.value, +selRow.value, +selSeat.value), { quick: sameSection(+selTier.value, +selSec.value) });
 $('btnGo').onclick = () => selected >= 0 && flyToSeat(selected);
 $('btnHome').onclick = flyHome;
-$('chkCrowd').onchange = e => { crowdMesh.visible = headMesh.visible = e.target.checked; };
+$('chkCrowd').onchange = e => { crowd.setVisible(e.target.checked); };
 
 /* ---------- 2D seat map: outlines traced from the Kings ticket map (mapShapes.js) ----------
    The ticket map is a schematic, not to scale, so it is only the picker; the 3D bowl keeps its own
@@ -799,6 +775,16 @@ el.addEventListener('wheel', e => { if (mode === 'seat') { e.preventDefault(); c
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage); resize();
 
+/* Slow machine? Render fewer pixels. Checked every two seconds; steps down only, so it never flickers. */
+const SCALES = [1.5, 1.25, 1, 0.85, 0.7].filter(r => r < Math.min(devicePixelRatio, 1.5));
+let frames = 0, since = 0, warm = 0;
+function adapt(now) {
+  frames++;
+  if (now - since < 2000) return;
+  const fps = frames * 1000 / (now - since); since = now; frames = 0;
+  if (++warm > 2 && fps < 45 && SCALES.length && !document.hidden) { const r = SCALES.shift(); renderer.setPixelRatio(r); composer.setPixelRatio(r); resize(); }
+}
+
 const bez = (a, b, c, d, t) => { const u = 1 - t; return a.clone().multiplyScalar(u * u * u).addScaledVector(b, 3 * u * u * t).addScaledVector(c, 3 * u * t * t).addScaledVector(d, t * t * t); };
 renderer.setAnimationLoop(now => {
   if (mode === 'fly' && fly) {
@@ -811,6 +797,9 @@ renderer.setAnimationLoop(now => {
   else controls.update();
   for (const [tex, speed] of scrollers) tex.offset.x = (now / 1000 * speed) % 1;
   scrollers.tick?.(now);
+  game?.update(now);
+  crowd.update(now, camera.position);
+  adapt(now);
   composer.render();
   setCtrl();
   if (!renderer.shown) { renderer.shown = true; $('loader').classList.add('gone'); }
@@ -833,4 +822,4 @@ function compare() {
     return { tier: t.id, real: rows.reduce((a, r) => a + r.real, 0), model: rows.reduce((a, r) => a + r.model, 0), rows };
   });
 }
-window.__arena = { seats, TIERS, select, seatAt, flyHome, compare, camera, renderer, composer, get mode() { return mode; }, get selected() { return selected; } };
+window.__arena = { crowd, game, seats, TIERS, select, seatAt, flyHome, compare, camera, renderer, composer, get mode() { return mode; }, get selected() { return selected; } };

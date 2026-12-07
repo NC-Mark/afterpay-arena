@@ -108,6 +108,16 @@
     #hud { top:10px; font-size:12px; padding:6px 12px; max-width:94%; overflow:hidden; text-overflow:ellipsis; }
     #ctrl { display:none; }
   }
+  /* thumb-sized targets on phones and touch screens (44 px) */
+  @media (max-width: 760px), (pointer: coarse) {
+    button, .nudge button, details summary, select { min-height:44px; }
+    button.icon { width:48px; }
+    .switch a, .back { display:flex; align-items:center; justify-content:center; min-height:44px; }
+    .back { justify-content:flex-start; margin:-8px 0; }
+    .nudge button { font-size:13px; }
+    .check { min-height:44px; }
+    .check input { width:22px; height:22px; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
